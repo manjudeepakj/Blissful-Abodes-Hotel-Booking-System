@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Account & Profile — Blissful Abodes{% endblock %}
+
+{% block content %}
+<section class="page-header">
+  <div class="container page-header-row">
+    <div>
+      <div class="eyebrow">Personal Settings</div>
+      <h1>{{ current_user.full_name }}</h1>
+      <p>Manage your contact details, SNS alert preferences, and account password.</p>
+    </div>
+    <span class="nav-role-tag {{ current_user.role }}" style="font-size:0.8rem;padding:6px 14px;">Role: {{ current_user.role|upper }}</span>
+  </div>
+</section>
+
+<section class="section" style="padding-top:34px;">
+  <div class="container" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px;">
+    <div class="card">
+      <div class="card-body">
+        <h3 style="margin-bottom:16px;">Profile Details</h3>
+        <form id="profile-form">
+          <div class="form-group">
+            <label>Email Address (Read-only)</label>
+            <input type="email" class="form-control" value="{{ current_user.email }}" disabled style="background:var(--bg-tinted);" />
+          </div>
+          <div class="form-group">
+            <label for="pf-name">Full Name</label>
+            <input type="text" id="pf-name" class="form-control" value="{{ current_user.full_name }}" required />
+          </div>
+          <div class="form-group">
+            <label for="pf-phone">Phone Number</label>
+            <input type="tel" id="pf-phone" class="form-control" value="{{ current_user.phone }}" required />
+          </div>
+          <div class="form-group">
+            <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" id="pf-notifs" {% if current_user.notifications_enabled %}checked{% endif %} />
+              Receive Amazon SNS booking & stay notifications
+            </label>
+          </div>
+          <button type="submit" class="btn btn-primary">Save Changes</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-body">
+        <h3 style="margin-bottom:16px;">Security & Password</h3>
+        <form id="password-form">
+          <div class="form-group">
+            <label for="pw-current">Current Password</label>
+            <input type="password" id="pw-current" class="form-control" required />
+          </div>
+          <div class="form-group">
+            <label for="pw-new">New Password</label>
+            <input type="password" id="pw-new" class="form-control" minlength="6" required />
+          </div>
+          <button type="submit" class="btn btn-outline">Update Password</button>
+        </form>
+
+        <div style="margin-top:26px;padding-top:16px;border-top:1px solid var(--border);font-size:0.84rem;color:var(--text-muted);">
+          <div><strong>User ID:</strong> <span class="code-pill">{{ current_user.user_id }}</span></div>
+          <div style="margin-top:6px;"><strong>Account Status:</strong> {{ current_user.status|title }}</div>
+          <div style="margin-top:6px;"><strong>Access Role:</strong> {{ current_user.role|title }} (managed via Admin Console)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const { api, toast } = window.Blissful;
+
+  document.getElementById("profile-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api("/api/auth/profile", {
+        method: "PUT",
+        body: {
+          full_name: document.getElementById("pf-name").value.trim(),
+          phone: document.getElementById("pf-phone").value.trim(),
+          notifications_enabled: document.getElementById("pf-notifs").checked,
+        },
+      });
+      toast(res.message, "success");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  document.getElementById("password-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api("/api/auth/change-password", {
+        method: "POST",
+        body: {
+          current_password: document.getElementById("pw-current").value,
+          new_password: document.getElementById("pw-new").value,
+        },
+      });
+      toast(res.message, "success");
+      e.target.reset();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+</script>
+{% endblock %}

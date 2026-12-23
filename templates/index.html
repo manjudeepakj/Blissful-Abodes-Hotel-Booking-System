@@ -1,1 +1,210 @@
-Templates folder
+{% extends "base.html" %}
+{% block title %}Blissful Abodes — Serenity, Luxury & Instant Reservations{% endblock %}
+
+{% block content %}
+<!-- Hero Section -->
+<section class="hero">
+  <img src="{{ url_for('static', filename='images/hero-hotel.jpg') }}" alt="Blissful Abodes luxury courtyard pool at twilight" class="hero-bg" />
+  <div class="hero-overlay"></div>
+  <div class="container hero-content">
+    <div class="eyebrow">Boutique Sanctuary &bull; Cloud-Native Booking</div>
+    <h1>Where Timeless Serenity Meets Effortless Hospitality</h1>
+    <p class="lead">
+      Reserve sunlit garden rooms, emerald executive suites, and private family villas with live occupancy tracking, zero overbooking, and instant SNS booking confirmations.
+    </p>
+    <div class="hero-actions">
+      <a href="{{ url_for('rooms_page') }}" class="btn btn-gold btn-lg">Explore Suites &rarr;</a>
+      {% if current_user and current_user.role in ('staff', 'admin') %}
+        <a href="{{ url_for('staff_page') }}" class="btn btn-light btn-lg">Open Front Desk Board</a>
+      {% else %}
+        <a href="{{ url_for('login_page') }}" class="btn btn-light btn-lg">Member & Staff Portal</a>
+      {% endif %}
+    </div>
+
+    <!-- Live Availability Search Dock -->
+    <form class="search-dock" action="{{ url_for('rooms_page') }}" method="GET" id="hero-search-form">
+      <div class="dock-field">
+        <label for="hs-checkin">Check-In</label>
+        <input type="date" id="hs-checkin" name="check_in" value="{{ today_date }}" min="{{ today_date }}" required />
+      </div>
+      <div class="dock-field">
+        <label for="hs-checkout">Check-Out</label>
+        <input type="date" id="hs-checkout" name="check_out" value="{{ default_checkout_date }}" min="{{ tomorrow_date }}" required />
+      </div>
+      <div class="dock-field">
+        <label for="hs-guests">Guests</label>
+        <select id="hs-guests" name="guests">
+          <option value="1">1 Guest</option>
+          <option value="2" selected>2 Guests</option>
+          <option value="3">3 Guests</option>
+          <option value="4">4 Guests</option>
+          <option value="5">5 Guests</option>
+        </select>
+      </div>
+      <div class="dock-field">
+        <label for="hs-type">Suite Category</label>
+        <select id="hs-type" name="room_type">
+          <option value="all">All Categories</option>
+          {% for rt in room_types %}
+            <option value="{{ rt }}">{{ rt }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <input type="hidden" name="available_only" value="true" />
+        <button type="submit" class="btn btn-primary btn-lg" style="width:100%;">Check Availability</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<!-- Live Occupancy Stats Strip -->
+<section class="stats-strip">
+  <div class="container">
+    <div class="stats-grid">
+      <div class="stat-item">
+        <div class="stat-icon">&#127976;</div>
+        <div>
+          <div class="stat-val tabular">{{ available_today }} / {{ total_rooms }}</div>
+          <div class="stat-label">Suites Available Right Now</div>
+        </div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-icon">&#9889;</div>
+        <div>
+          <div class="stat-val">&lt; 1 sec</div>
+          <div class="stat-label">Instant SNS Confirmation</div>
+        </div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-icon">&#9733;</div>
+        <div>
+          <div class="stat-val tabular">4.9 / 5.0</div>
+          <div class="stat-label">Verified Guest Rating</div>
+        </div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-icon">&#128274;</div>
+        <div>
+          <div class="stat-val">IAM + RBAC</div>
+          <div class="stat-label">Centralized DynamoDB Roles</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Featured Suites -->
+<section class="section">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Signature Collection</div>
+        <h2>Curated Suites & Private Villas</h2>
+        <p>Each residence is thoughtfully styled with natural oak, crisp organic linens, and modern sanctuary comforts.</p>
+      </div>
+      <a href="{{ url_for('rooms_page') }}" class="btn btn-outline">View All {{ total_rooms }} Rooms &rarr;</a>
+    </div>
+
+    <div class="rooms-grid cols-4">
+      {% for room in featured_rooms %}
+        <article class="card room-card">
+          <div class="room-media">
+            <img src="{{ room.image_url }}" alt="{{ room.name }}" loading="lazy" />
+            <div class="room-badges">
+              <span class="pill-glass">Room {{ room.room_number }}</span>
+              <span class="status-badge status-{{ room.operational_status }}">{{ room.operational_status|title }}</span>
+            </div>
+          </div>
+          <div class="room-content">
+            <div class="room-meta-top">
+              <span>{{ room.room_type }}</span>
+              <span class="tabular">&#9733; {{ "%.1f"|format(room.rating) }}</span>
+            </div>
+            <h3 class="room-title">{{ room.name }}</h3>
+            <p class="room-desc">{{ room.description }}</p>
+            <div class="room-specs">
+              <span>{{ room.max_guests }} Guests</span>
+              <span>&bull;</span>
+              <span>{{ room.size_sqft }} sq ft</span>
+            </div>
+            <div class="room-footer">
+              <div>
+                <div class="room-price tabular">{{ currency_symbol }}{{ "{:,.0f}".format(room.price_per_night) }} <span>/ night</span></div>
+              </div>
+              <a href="{{ url_for('room_detail_page', room_id=room.room_id) }}" class="btn btn-primary btn-sm">Reserve</a>
+            </div>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<!-- Why Blissful Abodes (Domain + Cloud Highlights) -->
+<section class="section section-alt">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Seamless Cloud Hospitality</div>
+        <h2>Engineered to Eliminate Overbooking & Friction</h2>
+        <p>Built on Amazon DynamoDB, SNS, EC2, and IAM roles so guests and hotel staff stay effortlessly synchronized.</p>
+      </div>
+    </div>
+
+    <div class="features-grid">
+      <div class="feature-card">
+        <div class="feature-icon">&#128197;</div>
+        <h3>Real-Time Conflict Prevention</h3>
+        <p>Every reservation performs strict date-overlap validation and operational status verification before confirmation—eliminating double bookings.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">&#128233;</div>
+        <h3>Automated SNS Notifications</h3>
+        <p>Booking confirmations, check-in welcomes, cancellations, room maintenance alerts, and role changes dispatch immediately via Amazon SNS.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">&#128101;</div>
+        <h3>Unified Front Desk & RBAC</h3>
+        <p>Guests browse and book seamlessly, Staff manage live floor occupancy and walk-ins, and Admins oversee analytics, rooms, and DynamoDB roles.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CTA Banner -->
+<section class="section section-dark">
+  <div class="container" style="display:flex;align-items:center;justify-content:space-between;gap:28px;flex-wrap:wrap;">
+    <div style="max-width:620px;">
+      <div class="eyebrow">Ready to Experience Bliss</div>
+      <h2 style="font-size:clamp(1.7rem,3vw,2.4rem);margin-bottom:10px;">Plan Your Stay or Explore the Live Staff Portal</h2>
+      <p style="color:rgba(255,255,255,0.78);margin-bottom:0;">
+        Sign in with a Guest, Staff, or Admin account to experience real-time bookings, live check-in/out operations, and role-based analytics.
+      </p>
+    </div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;">
+      <a href="{{ url_for('rooms_page') }}" class="btn btn-gold btn-lg">Browse Available Rooms</a>
+      <a href="{{ url_for('login_page') }}" class="btn btn-light btn-lg">Demo Role Sign In</a>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const ci = document.getElementById("hs-checkin");
+  const co = document.getElementById("hs-checkout");
+  if (ci && co) {
+    ci.addEventListener("change", () => {
+      if (co.value <= ci.value) {
+        const next = new Date(ci.value + "T00:00:00");
+        next.setDate(next.getDate() + 1);
+        co.value = next.toISOString().split("T")[0];
+      }
+      const minOut = new Date(ci.value + "T00:00:00");
+      minOut.setDate(minOut.getDate() + 1);
+      co.min = minOut.toISOString().split("T")[0];
+    });
+  }
+</script>
+{% endblock %}

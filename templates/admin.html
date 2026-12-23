@@ -1,0 +1,713 @@
+{% extends "base.html" %}
+{% block title %}Admin Command Center — Blissful Abodes{% endblock %}
+
+{% block content %}
+<section class="page-header">
+  <div class="container page-header-row">
+    <div>
+      <div class="eyebrow">Executive Administration</div>
+      <h1>Blissful Abodes Command Center</h1>
+      <p>Centralized RBAC role management, room catalog CRUD, revenue analytics, audit logs, and AWS cloud architecture controls.</p>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <a href="/api/bookings/export" class="btn btn-light">Export CSV</a>
+      <button class="btn btn-gold" onclick="openRoomModal()">+ Add New Suite</button>
+      <button class="btn btn-outline" style="color:#fff;border-color:rgba(255,255,255,0.4);" onclick="openUserModal()">+ Provision User</button>
+    </div>
+  </div>
+</section>
+
+<section class="section" style="padding-top:30px;">
+  <div class="container">
+    <!-- Executive KPIs -->
+    <div class="kpi-grid">
+      <div class="kpi-card accent">
+        <div class="kpi-label">Total Revenue</div>
+        <div class="kpi-value tabular" id="ak-rev">—</div>
+        <div class="kpi-sub">Confirmed & completed</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Occupancy Rate</div>
+        <div class="kpi-value tabular" id="ak-occ">—%</div>
+        <div class="kpi-sub">Live today</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Avg Daily Rate</div>
+        <div class="kpi-value tabular" id="ak-adr">—</div>
+        <div class="kpi-sub" id="ak-nights">Across sold nights</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Active Bookings</div>
+        <div class="kpi-value tabular" id="ak-active">—</div>
+        <div class="kpi-sub" id="ak-total-bkg">Total bookings</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Registered Users</div>
+        <div class="kpi-value tabular" id="ak-users">—</div>
+        <div class="kpi-sub" id="ak-notifs">SNS notifications sent</div>
+      </div>
+    </div>
+
+    <!-- Admin Tabs -->
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tab-overview">Overview & Analytics</button>
+      <button class="tab-btn" data-tab="tab-rooms">Rooms Management</button>
+      <button class="tab-btn" data-tab="tab-users">Users & RBAC Roles</button>
+      <button class="tab-btn" data-tab="tab-admin-bookings">Bookings Oversight</button>
+      <button class="tab-btn" data-tab="tab-sns">SNS Notifications</button>
+      <button class="tab-btn" data-tab="tab-aws">AWS Architecture & Audit</button>
+    </div>
+
+    <!-- Tab: Overview -->
+    <div class="tab-panel active" id="tab-overview">
+      <div class="chart-grid">
+        <div class="card">
+          <div class="card-body">
+            <h3 style="margin-bottom:18px;">Revenue by Suite Category</h3>
+            <div id="rev-chart"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-body">
+            <h3 style="margin-bottom:18px;">Booking Status & Role Distribution</h3>
+            <div id="status-breakdown" style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:18px;"></div>
+            <h4 style="font-family:var(--font-sans);font-size:0.78rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);margin-bottom:8px;">RBAC Accounts</h4>
+            <div id="role-breakdown" style="display:flex;gap:10px;flex-wrap:wrap;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-body">
+          <h3 style="margin-bottom:14px;">Recent Administrative Audit Trail</h3>
+          <div class="table-wrap" style="box-shadow:none;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Action</th>
+                  <th>Actor</th>
+                  <th>Details</th>
+                  <th>IP</th>
+                  <th>Timestamp</th>
+                </tr>
+              </thead>
+              <tbody id="overview-audit-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab: Rooms CRUD -->
+    <div class="tab-panel" id="tab-rooms">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:12px;">
+        <h3 style="margin:0;">Suite Inventory</h3>
+        <button class="btn btn-gold btn-sm" onclick="openRoomModal()">+ Add New Suite</button>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Room</th>
+              <th>Category</th>
+              <th>Floor / Area</th>
+              <th>Capacity</th>
+              <th>Nightly Rate</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="admin-rooms-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab: Users & RBAC -->
+    <div class="tab-panel" id="tab-users">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:12px;">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <input type="text" id="au-search" class="form-control" placeholder="Search users by name or email..." style="min-width:260px;" />
+          <select id="au-role-filter" class="form-control" style="width:auto;">
+            <option value="all">All Roles</option>
+            <option value="admin">Admin</option>
+            <option value="staff">Staff</option>
+            <option value="guest">Guest</option>
+          </select>
+        </div>
+        <button class="btn btn-primary btn-sm" onclick="openUserModal()">+ Provision Staff / User</button>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Phone</th>
+              <th>Role (RBAC)</th>
+              <th>Status</th>
+              <th>Last Login</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="admin-users-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab: Bookings Oversight -->
+    <div class="tab-panel" id="tab-admin-bookings">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:12px;">
+        <input type="text" id="ab-search" class="form-control" placeholder="Search confirmation code, guest, room..." style="max-width:340px;" />
+        <a href="/api/bookings/export" class="btn btn-outline btn-sm">Download CSV Report</a>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Guest</th>
+              <th>Room</th>
+              <th>Dates</th>
+              <th>Total</th>
+              <th>Status</th>
+              <th>Update</th>
+            </tr>
+          </thead>
+          <tbody id="admin-bookings-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab: SNS Notifications -->
+    <div class="tab-panel" id="tab-sns">
+      <div class="card" style="margin-bottom:22px;">
+        <div class="card-body">
+          <h3 style="margin-bottom:12px;">Send Broadcast Notification (Amazon SNS)</h3>
+          <form id="broadcast-form" class="form-grid">
+            <div class="form-group">
+              <label for="bc-recipient">Recipient Email / Group</label>
+              <input type="email" id="bc-recipient" class="form-control" value="all-guests@blissfulabodes.com" required />
+            </div>
+            <div class="form-group">
+              <label for="bc-subject">Subject</label>
+              <input type="text" id="bc-subject" class="form-control" placeholder="e.g., Complimentary Evening Tea Service" required />
+            </div>
+            <div class="form-group full">
+              <label for="bc-message">Message Body</label>
+              <textarea id="bc-message" class="form-control" placeholder="Write the announcement to publish via SNS..." required></textarea>
+            </div>
+            <div class="form-group full" style="margin-bottom:0;">
+              <button type="submit" class="btn btn-gold">Publish SNS Notification</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Event</th>
+              <th>Recipient</th>
+              <th>Subject</th>
+              <th>Mode & Status</th>
+              <th>SNS Message ID</th>
+              <th>Timestamp</th>
+            </tr>
+          </thead>
+          <tbody id="admin-sns-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab: AWS Architecture -->
+    <div class="tab-panel" id="tab-aws">
+      <div class="sys-grid" id="aws-sys-grid">
+        <div class="empty-state">Loading cloud architecture status...</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Room Create/Edit Modal -->
+<div class="modal-backdrop" id="room-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="room-modal-title">Add New Suite</h3>
+      <button class="modal-close" type="button" data-close-modal="room-modal">&times;</button>
+    </div>
+    <form id="room-form">
+      <input type="hidden" id="rm-id" />
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="rm-number">Room Number</label>
+            <input type="text" id="rm-number" class="form-control" placeholder="e.g., 501" required />
+          </div>
+          <div class="form-group">
+            <label for="rm-type">Category</label>
+            <select id="rm-type" class="form-control" required>
+              {% for rt in room_types %}
+                <option value="{{ rt }}">{{ rt }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group full">
+            <label for="rm-name">Suite Name</label>
+            <input type="text" id="rm-name" class="form-control" placeholder="e.g., Orchid Skyline Suite" required />
+          </div>
+          <div class="form-group">
+            <label for="rm-floor">Floor</label>
+            <input type="number" id="rm-floor" class="form-control" value="2" min="0" required />
+          </div>
+          <div class="form-group">
+            <label for="rm-price">Price / Night ({{ currency_symbol }})</label>
+            <input type="number" id="rm-price" class="form-control" value="9500" min="500" step="100" required />
+          </div>
+          <div class="form-group">
+            <label for="rm-guests">Max Guests</label>
+            <input type="number" id="rm-guests" class="form-control" value="2" min="1" max="10" required />
+          </div>
+          <div class="form-group">
+            <label for="rm-size">Size (sq ft)</label>
+            <input type="number" id="rm-size" class="form-control" value="450" min="150" required />
+          </div>
+          <div class="form-group">
+            <label for="rm-bed">Bed Configuration</label>
+            <input type="text" id="rm-bed" class="form-control" value="King Bed" />
+          </div>
+          <div class="form-group">
+            <label for="rm-status">Operational Status</label>
+            <select id="rm-status" class="form-control">
+              {% for st in room_statuses %}
+                <option value="{{ st }}">{{ st|title }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group full">
+            <label for="rm-amenities">Amenities (comma-separated)</label>
+            <input type="text" id="rm-amenities" class="form-control" value="High-Speed Wi-Fi, King Bed, Rain Shower, Breakfast Included" />
+          </div>
+          <div class="form-group full">
+            <label for="rm-desc">Description</label>
+            <textarea id="rm-desc" class="form-control" placeholder="Describe the suite ambiance and highlights..."></textarea>
+          </div>
+          <div class="form-group full">
+            <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" id="rm-featured" />
+              Feature this suite on the homepage
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-close-modal="room-modal">Cancel</button>
+        <button type="submit" class="btn btn-gold">Save Suite</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Provision User Modal -->
+<div class="modal-backdrop" id="user-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Provision User Account (RBAC)</h3>
+      <button class="modal-close" type="button" data-close-modal="user-modal">&times;</button>
+    </div>
+    <form id="user-form">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group full">
+            <label for="nu-name">Full Name</label>
+            <input type="text" id="nu-name" class="form-control" required />
+          </div>
+          <div class="form-group">
+            <label for="nu-email">Email Address</label>
+            <input type="email" id="nu-email" class="form-control" required />
+          </div>
+          <div class="form-group">
+            <label for="nu-phone">Phone Number</label>
+            <input type="tel" id="nu-phone" class="form-control" required />
+          </div>
+          <div class="form-group">
+            <label for="nu-role">Assigned Role</label>
+            <select id="nu-role" class="form-control">
+              <option value="staff">Staff (Front Desk)</option>
+              <option value="admin">Administrator</option>
+              <option value="guest">Guest</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="nu-password">Initial Password</label>
+            <input type="password" id="nu-password" class="form-control" minlength="6" required />
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-close-modal="user-modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Create Account</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const { api, escapeHtml, formatMoney, formatDateTime, statusBadge, toast, openModal, closeModal } = window.Blissful;
+  const CURRENT_ADMIN_ID = {{ current_user.user_id|tojson }};
+  let roomsCache = [];
+
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById(btn.dataset.tab).classList.add("active");
+    });
+  });
+
+  async function loadAnalytics() {
+    const data = await api("/api/admin/analytics");
+    const k = data.kpis;
+    document.getElementById("ak-rev").textContent = formatMoney(k.total_revenue);
+    document.getElementById("ak-occ").textContent = `${k.occupancy_rate}%`;
+    document.getElementById("ak-adr").textContent = formatMoney(k.adr);
+    document.getElementById("ak-nights").textContent = `${k.total_nights_sold} nights sold`;
+    document.getElementById("ak-active").textContent = k.active_bookings;
+    document.getElementById("ak-total-bkg").textContent = `${k.total_bookings} total reservations`;
+    document.getElementById("ak-users").textContent = k.total_users;
+    document.getElementById("ak-notifs").textContent = `${k.notifications_count} SNS messages logged`;
+
+    const maxRev = Math.max(1, ...data.revenue_by_room_type.map((x) => x.revenue));
+    document.getElementById("rev-chart").innerHTML = data.revenue_by_room_type.map((item) => `
+      <div class="bar-row">
+        <strong>${escapeHtml(item.room_type)}</strong>
+        <div class="bar-track"><div class="bar-fill" style="width:${Math.round((item.revenue / maxRev) * 100)}%;"></div></div>
+        <div class="tabular" style="text-align:right;font-weight:600;">${formatMoney(item.revenue)}</div>
+      </div>`).join("");
+
+    document.getElementById("status-breakdown").innerHTML = Object.entries(data.booking_status_breakdown).map(([st, cnt]) => `
+      <div style="background:var(--bg-tinted);border:1px solid var(--border);border-radius:10px;padding:12px;">
+        <div>${statusBadge(st)}</div>
+        <div class="kpi-value tabular" style="font-size:1.4rem;margin-top:6px;">${cnt}</div>
+      </div>`).join("");
+
+    document.getElementById("role-breakdown").innerHTML = Object.entries(data.role_counts).map(([role, cnt]) =>
+      `<span class="nav-role-tag ${escapeHtml(role)}" style="font-size:0.78rem;padding:5px 12px;">${escapeHtml(role)}: ${cnt}</span>`
+    ).join("");
+  }
+
+  async function loadAuditLogs() {
+    const data = await api("/api/admin/audit-logs?limit=25");
+    document.getElementById("overview-audit-body").innerHTML = data.logs.map((l) => `
+      <tr>
+        <td><span class="code-pill">${escapeHtml(l.action)}</span></td>
+        <td><strong>${escapeHtml(l.actor_name)}</strong> <span class="nav-role-tag ${escapeHtml(l.actor_role)}">${escapeHtml(l.actor_role)}</span></td>
+        <td style="font-size:0.84rem;">${escapeHtml(l.details)}</td>
+        <td class="tabular" style="font-size:0.78rem;color:var(--text-muted);">${escapeHtml(l.ip_address)}</td>
+        <td class="tabular" style="font-size:0.78rem;color:var(--text-muted);">${formatDateTime(l.timestamp)}</td>
+      </tr>`).join("");
+  }
+
+  async function loadAdminRooms() {
+    const data = await api("/api/rooms");
+    roomsCache = data.rooms || [];
+    document.getElementById("admin-rooms-body").innerHTML = roomsCache.map((r) => `
+      <tr>
+        <td><strong>Room ${escapeHtml(r.room_number)}</strong> — ${escapeHtml(r.name)}</td>
+        <td>${escapeHtml(r.room_type)}</td>
+        <td>Floor ${escapeHtml(r.floor)} &bull; ${escapeHtml(r.size_sqft)} sq ft</td>
+        <td>${escapeHtml(r.max_guests)} guests</td>
+        <td class="tabular"><strong>${formatMoney(r.price_per_night)}</strong></td>
+        <td>${statusBadge(r.effective_status)}</td>
+        <td>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-outline btn-sm" onclick="editRoom('${escapeHtml(r.room_id)}')">Edit</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteRoom('${escapeHtml(r.room_id)}', '${escapeHtml(r.room_number)}')">Delete</button>
+          </div>
+        </td>
+      </tr>`).join("");
+  }
+
+  async function loadAdminUsers() {
+    const q = document.getElementById("au-search").value.trim();
+    const role = document.getElementById("au-role-filter").value;
+    const params = new URLSearchParams();
+    if (q) params.set("search", q);
+    if (role !== "all") params.set("role", role);
+    const data = await api(`/api/admin/users?${params.toString()}`);
+    document.getElementById("admin-users-body").innerHTML = data.users.map((u) => {
+      const isSelf = u.user_id === CURRENT_ADMIN_ID;
+      return `
+        <tr>
+          <td><strong>${escapeHtml(u.full_name)}</strong>${isSelf ? ' <span style="font-size:0.7rem;color:var(--gold-600);">(You)</span>' : ''}<br/><span style="font-size:0.76rem;color:var(--text-muted);">${escapeHtml(u.email)}</span></td>
+          <td class="tabular">${escapeHtml(u.phone || "—")}</td>
+          <td>
+            <select class="form-control" style="padding:5px 8px;font-size:0.8rem;width:auto;" ${isSelf ? "disabled" : ""} onchange="updateUserRole('${escapeHtml(u.user_id)}', this.value)">
+              ${["guest","staff","admin"].map((r) => `<option value="${r}" ${u.role === r ? "selected" : ""}>${r.toUpperCase()}</option>`).join("")}
+            </select>
+          </td>
+          <td>${statusBadge(u.status)}</td>
+          <td class="tabular" style="font-size:0.78rem;color:var(--text-muted);">${formatDateTime(u.last_login)}</td>
+          <td>
+            <div style="display:flex;gap:6px;">
+              ${!isSelf ? `<button class="btn btn-outline btn-sm" onclick="toggleUserStatus('${escapeHtml(u.user_id)}', '${u.status === "active" ? "inactive" : "active"}')">${u.status === "active" ? "Deactivate" : "Activate"}</button>` : ""}
+              ${!isSelf ? `<button class="btn btn-danger btn-sm" onclick="deleteUser('${escapeHtml(u.user_id)}', '${escapeHtml(u.email)}')">Delete</button>` : ""}
+            </div>
+          </td>
+        </tr>`;
+    }).join("");
+  }
+
+  async function loadAdminBookings() {
+    const q = document.getElementById("ab-search").value.trim();
+    const data = await api(`/api/bookings${q ? `?search=${encodeURIComponent(q)}` : ""}`);
+    document.getElementById("admin-bookings-body").innerHTML = data.bookings.map((b) => `
+      <tr>
+        <td><span class="code-pill">${escapeHtml(b.confirmation_code)}</span></td>
+        <td><strong>${escapeHtml(b.guest_name)}</strong><br/><span style="font-size:0.74rem;color:var(--text-muted);">${escapeHtml(b.guest_email)}</span></td>
+        <td>Room ${escapeHtml(b.room_number)}</td>
+        <td class="tabular">${escapeHtml(b.check_in)} &rarr; ${escapeHtml(b.check_out)}</td>
+        <td class="tabular"><strong>${formatMoney(b.total_amount)}</strong></td>
+        <td>${statusBadge(b.status)} ${statusBadge(b.payment_status)}</td>
+        <td>
+          <select class="form-control" style="padding:5px 8px;font-size:0.78rem;width:auto;" onchange="overrideBookingStatus('${escapeHtml(b.booking_id)}', this.value)">
+            ${["confirmed","checked_in","checked_out","cancelled"].map((s) => `<option value="${s}" ${b.status === s ? "selected" : ""}>${s.replace("_"," ")}</option>`).join("")}
+          </select>
+        </td>
+      </tr>`).join("");
+  }
+
+  async function loadAdminSNS() {
+    const data = await api("/api/notifications?limit=60");
+    document.getElementById("admin-sns-body").innerHTML = data.notifications.map((n) => `
+      <tr>
+        <td><span class="code-pill">${escapeHtml(n.event_type)}</span></td>
+        <td>${escapeHtml(n.recipient_email)}</td>
+        <td><strong>${escapeHtml(n.subject)}</strong><br/><span style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml((n.message || "").slice(0, 90))}${(n.message || "").length > 90 ? "..." : ""}</span></td>
+        <td>${statusBadge(n.status)} <span style="font-size:0.72rem;color:var(--text-muted);">${escapeHtml(n.delivery_mode)}</span></td>
+        <td><span class="code-pill">${escapeHtml(n.sns_message_id || "—")}</span></td>
+        <td class="tabular" style="font-size:0.76rem;color:var(--text-muted);">${formatDateTime(n.created_at)}</td>
+      </tr>`).join("");
+  }
+
+  async function loadSystemInfo() {
+    const info = await api("/api/admin/system-info");
+    const tablesHtml = Object.entries(info.tables).map(([k, v]) => `
+      <div class="price-row"><span style="text-transform:capitalize;">${escapeHtml(k.replace("_", " "))} Table</span><span class="code-pill">${escapeHtml(v)}</span></div>`).join("");
+
+    document.getElementById("aws-sys-grid").innerHTML = `
+      <div class="card">
+        <div class="card-body">
+          <h3 style="margin-bottom:14px;">Runtime & Authentication</h3>
+          <div class="price-row"><span>Execution Mode</span><span class="mode-badge ${escapeHtml(info.app_mode)}">${escapeHtml(info.app_mode.toUpperCase())}</span></div>
+          <div class="price-row"><span>AWS Region</span><strong>${escapeHtml(info.aws_region)}</strong></div>
+          <div class="price-row"><span>Storage Backend</span><span class="code-pill">${escapeHtml(info.storage_health.backend)}</span></div>
+          <div class="price-row"><span>Storage Health</span>${statusBadge(info.storage_health.status === "healthy" ? "active" : "failed")}</div>
+          <div class="price-row"><span>Tax / Currency</span><span>${Math.round(info.tax_rate * 100)}% / ${escapeHtml(info.currency)}</span></div>
+          <div class="alert alert-info" style="margin-top:14px;margin-bottom:0;font-size:0.82rem;">
+            <strong>Credential Model:</strong> ${escapeHtml(info.auth_model)}
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-body">
+          <h3 style="margin-bottom:14px;">DynamoDB Tables & SNS Topic</h3>
+          ${tablesHtml}
+          <div class="price-row" style="margin-top:10px;border-top:1px dashed var(--border-strong);padding-top:10px;">
+            <span>Amazon SNS Topic</span>
+            <span class="code-pill" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(info.sns_topic_arn)}">${escapeHtml(info.sns_topic_configured ? "Configured" : "Local Simulation")}</span>
+          </div>
+          <div style="margin-top:10px;font-size:0.8rem;color:var(--text-muted);">
+            On EC2, attach <span class="code-pill">deploy/iam-policy.json</span> via an IAM Instance Profile and set <span class="code-pill">APP_MODE=aws</span>.
+          </div>
+        </div>
+      </div>`;
+  }
+
+  // Modal helpers
+  window.openRoomModal = function () {
+    document.getElementById("room-modal-title").textContent = "Add New Suite";
+    document.getElementById("room-form").reset();
+    document.getElementById("rm-id").value = "";
+    openModal("room-modal");
+  };
+
+  window.editRoom = function (roomId) {
+    const r = roomsCache.find((x) => x.room_id === roomId);
+    if (!r) return;
+    document.getElementById("room-modal-title").textContent = `Edit Room ${r.room_number}`;
+    document.getElementById("rm-id").value = r.room_id;
+    document.getElementById("rm-number").value = r.room_number;
+    document.getElementById("rm-type").value = r.room_type;
+    document.getElementById("rm-name").value = r.name;
+    document.getElementById("rm-floor").value = r.floor;
+    document.getElementById("rm-price").value = r.price_per_night;
+    document.getElementById("rm-guests").value = r.max_guests;
+    document.getElementById("rm-size").value = r.size_sqft;
+    document.getElementById("rm-bed").value = r.bed_type || "King Bed";
+    document.getElementById("rm-status").value = r.operational_status;
+    document.getElementById("rm-amenities").value = (r.amenities || []).join(", ");
+    document.getElementById("rm-desc").value = r.description || "";
+    document.getElementById("rm-featured").checked = !!r.featured;
+    openModal("room-modal");
+  };
+
+  window.deleteRoom = async function (roomId, roomNum) {
+    if (!confirm(`Delete Room ${roomNum}? This cannot be undone.`)) return;
+    try {
+      const res = await api(`/api/rooms/${encodeURIComponent(roomId)}`, { method: "DELETE" });
+      toast(res.message, "success");
+      refreshAll();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  };
+
+  window.openUserModal = () => {
+    document.getElementById("user-form").reset();
+    openModal("user-modal");
+  };
+
+  window.updateUserRole = async function (userId, role) {
+    try {
+      const res = await api(`/api/admin/users/${encodeURIComponent(userId)}`, { method: "PUT", body: { role } });
+      toast(res.message, "success");
+      refreshAll();
+    } catch (err) {
+      toast(err.message, "error");
+      loadAdminUsers();
+    }
+  };
+
+  window.toggleUserStatus = async function (userId, status) {
+    try {
+      const res = await api(`/api/admin/users/${encodeURIComponent(userId)}`, { method: "PUT", body: { status } });
+      toast(res.message, "success");
+      loadAdminUsers();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  };
+
+  window.deleteUser = async function (userId, email) {
+    if (!confirm(`Permanently delete user ${email}?`)) return;
+    try {
+      const res = await api(`/api/admin/users/${encodeURIComponent(userId)}`, { method: "DELETE" });
+      toast(res.message, "success");
+      refreshAll();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  };
+
+  window.overrideBookingStatus = async function (bookingId, status) {
+    try {
+      const res = await api(`/api/bookings/${encodeURIComponent(bookingId)}/status`, { method: "PATCH", body: { status } });
+      toast(res.message, "success");
+      refreshAll();
+    } catch (err) {
+      toast(err.message, "error");
+      loadAdminBookings();
+    }
+  };
+
+  // Forms
+  document.getElementById("room-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = document.getElementById("rm-id").value;
+    const payload = {
+      room_number: document.getElementById("rm-number").value.trim(),
+      room_type: document.getElementById("rm-type").value,
+      name: document.getElementById("rm-name").value.trim(),
+      floor: Number(document.getElementById("rm-floor").value),
+      price_per_night: Number(document.getElementById("rm-price").value),
+      max_guests: Number(document.getElementById("rm-guests").value),
+      size_sqft: Number(document.getElementById("rm-size").value),
+      bed_type: document.getElementById("rm-bed").value.trim(),
+      operational_status: document.getElementById("rm-status").value,
+      amenities: document.getElementById("rm-amenities").value.split(",").map((s) => s.trim()).filter(Boolean),
+      description: document.getElementById("rm-desc").value.trim(),
+      featured: document.getElementById("rm-featured").checked,
+    };
+    try {
+      const res = id
+        ? await api(`/api/rooms/${encodeURIComponent(id)}`, { method: "PUT", body: payload })
+        : await api("/api/rooms", { method: "POST", body: payload });
+      toast(res.message, "success");
+      closeModal("room-modal");
+      refreshAll();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  document.getElementById("user-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api("/api/admin/users", {
+        method: "POST",
+        body: {
+          full_name: document.getElementById("nu-name").value.trim(),
+          email: document.getElementById("nu-email").value.trim(),
+          phone: document.getElementById("nu-phone").value.trim(),
+          role: document.getElementById("nu-role").value,
+          password: document.getElementById("nu-password").value,
+        },
+      });
+      toast(res.message, "success");
+      closeModal("user-modal");
+      refreshAll();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  document.getElementById("broadcast-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api("/api/notifications/broadcast", {
+        method: "POST",
+        body: {
+          recipient_email: document.getElementById("bc-recipient").value.trim(),
+          subject: document.getElementById("bc-subject").value.trim(),
+          message: document.getElementById("bc-message").value.trim(),
+        },
+      });
+      toast(res.message, "success");
+      e.target.reset();
+      document.getElementById("bc-recipient").value = "all-guests@blissfulabodes.com";
+      loadAdminSNS();
+      loadAnalytics();
+      loadAuditLogs();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  document.getElementById("au-search").addEventListener("input", () => {
+    clearTimeout(window._auT);
+    window._auT = setTimeout(loadAdminUsers, 220);
+  });
+  document.getElementById("au-role-filter").addEventListener("change", loadAdminUsers);
+  document.getElementById("ab-search").addEventListener("input", () => {
+    clearTimeout(window._abT);
+    window._abT = setTimeout(loadAdminBookings, 220);
+  });
+
+  function refreshAll() {
+    Promise.all([
+      loadAnalytics(),
+      loadAuditLogs(),
+      loadAdminRooms(),
+      loadAdminUsers(),
+      loadAdminBookings(),
+      loadAdminSNS(),
+      loadSystemInfo(),
+    ]).catch((err) => toast(err.message, "error"));
+  }
+
+  refreshAll();
+</script>
+{% endblock %}

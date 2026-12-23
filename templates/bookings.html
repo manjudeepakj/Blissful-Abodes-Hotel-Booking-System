@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+{% block title %}My Bookings — Blissful Abodes{% endblock %}
+
+{% block content %}
+<section class="page-header">
+  <div class="container page-header-row">
+    <div>
+      <div class="eyebrow">Reservation Center</div>
+      <h1>{% if current_user.role in ('staff', 'admin') %}Reservations Directory{% else %}My Stays & Bookings{% endif %}</h1>
+      <p>Review confirmation codes, check stay status, view SNS notification receipts, or cancel upcoming reservations.</p>
+    </div>
+    <a href="{{ url_for('rooms_page') }}" class="btn btn-gold">+ Book Another Suite</a>
+  </div>
+</section>
+
+<section class="section" style="padding-top:34px;">
+  <div class="container">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:22px;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;" id="bkg-status-filters">
+        <button class="btn btn-primary btn-sm" data-status="all">All</button>
+        <button class="btn btn-outline btn-sm" data-status="confirmed">Confirmed</button>
+        <button class="btn btn-outline btn-sm" data-status="checked_in">Checked In</button>
+        <button class="btn btn-outline btn-sm" data-status="checked_out">Checked Out</button>
+        <button class="btn btn-outline btn-sm" data-status="cancelled">Cancelled</button>
+      </div>
+      <input type="text" id="bkg-search" class="form-control" placeholder="Search confirmation code or room..." style="max-width:300px;" />
+    </div>
+
+    <div id="bookings-list" class="booking-list">
+      <div class="empty-state">Loading reservations...</div>
+    </div>
+
+    <!-- Guest Notifications Feed -->
+    <div style="margin-top:46px;">
+      <div class="section-head" style="margin-bottom:18px;">
+        <div>
+          <div class="eyebrow">Amazon SNS Activity</div>
+          <h2 style="font-size:1.55rem;">Recent Notification Receipts</h2>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Event</th>
+              <th>Subject</th>
+              <th>Delivery</th>
+              <th>Message ID</th>
+              <th>Timestamp</th>
+            </tr>
+          </thead>
+          <tbody id="guest-notifs-body">
+            <tr><td colspan="5" style="text-align:center;color:var(--text-muted);">Loading notifications...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Receipt Modal -->
+<div class="modal-backdrop" id="receipt-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Reservation Receipt</h3>
+      <button class="modal-close" type="button" data-close-modal="receipt-modal">&times;</button>
+    </div>
+    <div class="modal-body" id="receipt-modal-body"></div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-outline" data-close-modal="receipt-modal">Close</button>
+      <button type="button" class="btn btn-primary" onclick="window.print()">Print Receipt</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const { api, escapeHtml, formatMoney, formatDateTime, statusBadge, toast, openModal } = window.Blissful;
+  const USER_ROLE = {{ current_user.role|tojson }};
+  let currentStatus = "all";
+  let loadedBookings = [];
+
+  async function loadBookings() {
+    const list = document.getElementById("bookings-list");
+    const q = document.getElementById("bkg-search").value.trim();
+    const params = new URLSearchParams();
+    if (currentStatus !== "all") params.set("status", currentStatus);
+    if (q) params.set("search", q);
+
+    try {
+      const data = await api(`/api/bookings?${params.toString()}`);
+      loadedBookings = data.bookings || [];
+      if (!loadedBookings.length) {
+        list.innerHTML = `
+          <div class="empty-state">
+            <h3>No Reservations Found</h3>
+            <p>Ready for your next escape? Explore our serene suites and reserve instantly.</p>
+            <a href="/rooms" class="btn btn-primary" style="margin-top:8px;">Browse Suites</a>
+          </div>`;
+        return;
+      }
+
+      list.innerHTML = loadedBookings.map((b) => {
+        const canCancel = b.status === "confirmed" || (b.status === "checked_in" && USER_ROLE !== "guest");
+        return `
+          <div class="booking-card">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                <span class="code-pill">${escapeHtml(b.confirmation_code)}</span>
+                ${statusBadge(b.status)}
+                ${statusBadge(b.payment_status)}
+              </div>
+              <h3 style="font-size:1.22rem;margin-bottom:2px;">Room ${escapeHtml(b.room_number)} — ${escapeHtml(b.room_name)}</h3>
+              <div style="font-size:0.84rem;color:var(--text-muted);">Guest: ${escapeHtml(b.guest_name)} &bull; ${escapeHtml(b.guests_count)} Guest${b.guests_count > 1 ? "s" : ""} &bull; ${escapeHtml(b.booking_source)}</div>
+            </div>
+            <div style="font-size:0.88rem;">
+              <div><strong>Check-In:</strong> <span class="tabular">${escapeHtml(b.check_in)}</span></div>
+              <div><strong>Check-Out:</strong> <span class="tabular">${escapeHtml(b.check_out)}</span></div>
+              <div style="color:var(--text-muted);font-size:0.8rem;">${escapeHtml(b.nights)} night${b.nights !== 1 ? "s" : ""}</div>
+            </div>
+            <div>
+              <div class="room-price tabular" style="font-size:1.3rem;">${formatMoney(b.total_amount)}</div>
+              <div style="font-size:0.75rem;color:var(--text-muted);">incl. taxes</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+              <button class="btn btn-outline btn-sm" onclick="showReceipt('${escapeHtml(b.booking_id)}')">Receipt</button>
+              ${canCancel ? `<button class="btn btn-danger btn-sm" onclick="cancelBooking('${escapeHtml(b.booking_id)}', '${escapeHtml(b.confirmation_code)}')">Cancel</button>` : ""}
+            </div>
+          </div>`;
+      }).join("");
+    } catch (err) {
+      list.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  window.showReceipt = function (id) {
+    const b = loadedBookings.find((x) => x.booking_id === id);
+    if (!b) return;
+    document.getElementById("receipt-modal-body").innerHTML = `
+      <div style="border:1px solid var(--border);border-radius:12px;padding:18px;background:var(--bg-tinted);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <div>
+            <div style="font-family:var(--font-serif);font-size:1.3rem;font-weight:700;">Blissful Abodes</div>
+            <div style="font-size:0.78rem;color:var(--text-muted);">Official Reservation Summary</div>
+          </div>
+          <span class="code-pill">${escapeHtml(b.confirmation_code)}</span>
+        </div>
+        <div class="price-row"><span>Guest</span><strong>${escapeHtml(b.guest_name)}</strong></div>
+        <div class="price-row"><span>Email</span><span>${escapeHtml(b.guest_email)}</span></div>
+        <div class="price-row"><span>Suite</span><span>Room ${escapeHtml(b.room_number)} — ${escapeHtml(b.room_name)}</span></div>
+        <div class="price-row"><span>Stay</span><span class="tabular">${escapeHtml(b.check_in)} to ${escapeHtml(b.check_out)} (${escapeHtml(b.nights)}n)</span></div>
+        <div class="price-row"><span>Status</span><span>${statusBadge(b.status)} ${statusBadge(b.payment_status)}</span></div>
+        <div class="price-row" style="margin-top:10px;border-top:1px dashed var(--border-strong);padding-top:10px;"><span>Base Amount</span><span class="tabular">${formatMoney(b.base_amount)}</span></div>
+        <div class="price-row"><span>Taxes & GST</span><span class="tabular">${formatMoney(b.taxes)}</span></div>
+        <div class="price-row total"><span>Total Paid / Due</span><span class="tabular">${formatMoney(b.total_amount)}</span></div>
+        ${b.special_requests ? `<div style="margin-top:12px;font-size:0.82rem;color:var(--text-soft);"><strong>Special Requests:</strong> ${escapeHtml(b.special_requests)}</div>` : ""}
+      </div>`;
+    openModal("receipt-modal");
+  };
+
+  window.cancelBooking = async function (id, code) {
+    if (!confirm(`Cancel reservation ${code}? An SNS cancellation notification will be dispatched.`)) return;
+    try {
+      const res = await api(`/api/bookings/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+      toast(res.message, "success");
+      loadBookings();
+      loadNotifs();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  };
+
+  async function loadNotifs() {
+    const body = document.getElementById("guest-notifs-body");
+    try {
+      const data = await api("/api/notifications?limit=20");
+      if (!data.notifications.length) {
+        body.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">No notifications yet.</td></tr>`;
+        return;
+      }
+      body.innerHTML = data.notifications.map((n) => `
+        <tr>
+          <td><span class="code-pill">${escapeHtml(n.event_type)}</span></td>
+          <td><strong>${escapeHtml(n.subject)}</strong></td>
+          <td>${statusBadge(n.status)} <span style="font-size:0.74rem;color:var(--text-muted);">${escapeHtml(n.delivery_mode)}</span></td>
+          <td><span class="code-pill">${escapeHtml(n.sns_message_id || "—")}</span></td>
+          <td class="tabular" style="font-size:0.8rem;color:var(--text-muted);">${formatDateTime(n.created_at)}</td>
+        </tr>`).join("");
+    } catch {
+      body.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">Could not load notifications.</td></tr>`;
+    }
+  }
+
+  document.querySelectorAll("#bkg-status-filters button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#bkg-status-filters button").forEach((b) => {
+        b.classList.remove("btn-primary");
+        b.classList.add("btn-outline");
+      });
+      btn.classList.remove("btn-outline");
+      btn.classList.add("btn-primary");
+      currentStatus = btn.dataset.status;
+      loadBookings();
+    });
+  });
+
+  document.getElementById("bkg-search").addEventListener("input", () => {
+    clearTimeout(window._bkgSearchT);
+    window._bkgSearchT = setTimeout(loadBookings, 220);
+  });
+
+  loadBookings();
+  loadNotifs();
+</script>
+{% endblock %}

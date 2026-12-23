@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en" data-currency="{{ currency_symbol }}">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Blissful Abodes — Luxury Boutique Hotel & Reservations{% endblock %}</title>
+  <meta name="description" content="Blissful Abodes Hotel Booking System — real-time room availability, instant SNS booking confirmations, and cloud-native hospitality management powered by Flask & AWS." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <!-- Environment / AWS Mode Strip -->
+  <div class="mode-strip">
+    <div class="container mode-strip-inner">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span class="mode-badge {{ app_mode }}">
+          <span class="mode-dot"></span>
+          {% if app_mode == 'aws' %}AWS Live Mode · DynamoDB + SNS{% else %}Local Demo Mode · Persistent JSON + SNS Simulation{% endif %}
+        </span>
+        <span style="color:rgba(255,255,255,0.68);">Region: <strong style="color:#fff;">{{ aws_region }}</strong></span>
+      </div>
+      <div style="color:rgba(255,255,255,0.72);">
+        24/7 Concierge &bull; Instant Booking Confirmation &bull; Zero Overbooking Guarantee
+      </div>
+    </div>
+  </div>
+
+  <!-- Navigation -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="{{ url_for('index') }}" class="brand">
+        <div class="brand-mark">BA</div>
+        <div class="brand-text">
+          <span class="brand-name">Blissful Abodes</span>
+          <span class="brand-sub">Sanctuary & Suites</span>
+        </div>
+      </a>
+
+      <nav>
+        <ul class="nav-links" id="primary-nav-links">
+          <li><a href="{{ url_for('index') }}" class="nav-link {% if request.endpoint == 'index' %}active{% endif %}">Home</a></li>
+          <li><a href="{{ url_for('rooms_page') }}" class="nav-link {% if request.endpoint in ('rooms_page', 'room_detail_page') %}active{% endif %}">Suites & Rooms</a></li>
+          {% if current_user %}
+            <li><a href="{{ url_for('bookings_page') }}" class="nav-link {% if request.endpoint == 'bookings_page' %}active{% endif %}">My Bookings</a></li>
+            {% if current_user.role in ('staff', 'admin') %}
+              <li><a href="{{ url_for('staff_page') }}" class="nav-link {% if request.endpoint == 'staff_page' %}active{% endif %}">Staff Desk</a></li>
+            {% endif %}
+            {% if current_user.role == 'admin' %}
+              <li><a href="{{ url_for('admin_page') }}" class="nav-link {% if request.endpoint == 'admin_page' %}active{% endif %}">Admin Console</a></li>
+            {% endif %}
+          {% endif %}
+        </ul>
+      </nav>
+
+      <div class="nav-actions">
+        {% if current_user %}
+          <a href="{{ url_for('profile_page') }}" class="user-pill" title="Account & Profile">
+            <span class="user-avatar">{{ current_user.full_name[:1]|upper }}</span>
+            <span style="max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ current_user.full_name.split(' ')[0] }}</span>
+            <span class="nav-role-tag {{ current_user.role }}">{{ current_user.role }}</span>
+          </a>
+          <a href="{{ url_for('logout_page') }}" class="btn btn-outline btn-sm">Sign Out</a>
+        {% else %}
+          <a href="{{ url_for('login_page') }}" class="btn btn-outline btn-sm">Sign In</a>
+          <a href="{{ url_for('register_page') }}" class="btn btn-primary btn-sm">Book Now</a>
+        {% endif %}
+        <button class="mobile-toggle" id="mobile-nav-toggle" type="button" aria-label="Toggle Menu">&#9776;</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <div class="brand" style="margin-bottom:14px;">
+            <div class="brand-mark">BA</div>
+            <div class="brand-text">
+              <span class="brand-name" style="color:#fff;">Blissful Abodes</span>
+              <span class="brand-sub">Cloud-Native Hospitality</span>
+            </div>
+          </div>
+          <p style="font-size:0.88rem;line-height:1.65;max-width:340px;">
+            Refined sanctuary living backed by real-time occupancy tracking, instant Amazon SNS confirmations, and centralized DynamoDB role-based administration.
+          </p>
+        </div>
+
+        <div>
+          <h4>Explore</h4>
+          <ul>
+            <li><a href="{{ url_for('index') }}">Home</a></li>
+            <li><a href="{{ url_for('rooms_page') }}">All Suites & Rooms</a></li>
+            <li><a href="{{ url_for('rooms_page', room_type='Executive Suite') }}">Executive Suites</a></li>
+            <li><a href="{{ url_for('rooms_page', room_type='Family Villa') }}">Family Garden Villas</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h4>Portals</h4>
+          <ul>
+            <li><a href="{{ url_for('login_page') }}">Guest Sign In</a></li>
+            <li><a href="{{ url_for('bookings_page') }}">My Reservations</a></li>
+            <li><a href="{{ url_for('staff_page') }}">Front Desk Operations</a></li>
+            <li><a href="{{ url_for('admin_page') }}">Admin Command Center</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h4>Cloud Architecture</h4>
+          <ul style="color:rgba(255,255,255,0.68);">
+            <li>Database: Amazon DynamoDB</li>
+            <li>Notifications: Amazon SNS</li>
+            <li>Compute: Amazon EC2 + Flask</li>
+            <li>Security: IAM Instance Profile</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>&copy; 2026 Blissful Abodes Hotel Booking System. All rights reserved.</span>
+        <span>
+          Mode: <strong>{{ 'AWS Live' if app_mode == 'aws' else 'Local Demo' }}</strong> &bull; No hardcoded credentials
+        </span>
+      </div>
+    </div>
+  </footer>
+
+  <div id="toast-container" class="toast-container"></div>
+  <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,429 @@
+{% extends "base.html" %}
+{% block title %}Front Desk & Staff Portal — Blissful Abodes{% endblock %}
+
+{% block content %}
+<section class="page-header">
+  <div class="container page-header-row">
+    <div>
+      <div class="eyebrow">Front Desk Operations</div>
+      <h1>Live Occupancy & Guest Flow</h1>
+      <p>Coordinate real-time room status, process check-ins and check-outs, and record walk-in bookings without overbooking.</p>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <button class="btn btn-gold" onclick="openWalkInModal()">+ New Walk-In Booking</button>
+      <button class="btn btn-light" onclick="openStaffAlertModal()">Dispatch SNS Alert</button>
+      <button class="btn btn-outline" style="color:#fff;border-color:rgba(255,255,255,0.4);" onclick="refreshStaffPortal()">&#8635; Refresh</button>
+    </div>
+  </div>
+</section>
+
+<section class="section" style="padding-top:30px;">
+  <div class="container">
+    <!-- Live KPI Strip -->
+    <div class="kpi-grid cols-6" id="staff-kpis">
+      <div class="kpi-card accent">
+        <div class="kpi-label">Occupancy</div>
+        <div class="kpi-value tabular" id="sk-occ">—%</div>
+        <div class="kpi-sub">Active & Reserved</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Rooms</div>
+        <div class="kpi-value tabular" id="sk-total">—</div>
+        <div class="kpi-sub">Across all floors</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Available</div>
+        <div class="kpi-value tabular" style="color:var(--success-fg);" id="sk-avail">—</div>
+        <div class="kpi-sub">Ready for check-in</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Occupied</div>
+        <div class="kpi-value tabular" style="color:var(--info-fg);" id="sk-occupied">—</div>
+        <div class="kpi-sub">Guests in-house</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Housekeeping</div>
+        <div class="kpi-value tabular" style="color:var(--teal-fg);" id="sk-hk">—</div>
+        <div class="kpi-sub">Being prepared</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Maintenance</div>
+        <div class="kpi-value tabular" style="color:var(--danger-fg);" id="sk-maint">—</div>
+        <div class="kpi-sub">Out of service</div>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tab-matrix">Live Room Matrix</button>
+      <button class="tab-btn" data-tab="tab-queues">Today's Arrivals & Departures</button>
+      <button class="tab-btn" data-tab="tab-reservations">All Reservations</button>
+      <button class="tab-btn" data-tab="tab-staff-notifs">SNS Alerts Log</button>
+    </div>
+
+    <!-- Tab 1: Room Matrix -->
+    <div class="tab-panel active" id="tab-matrix">
+      <div class="matrix-grid" id="room-matrix-grid">
+        <div class="empty-state" style="grid-column:1/-1;">Loading live room board...</div>
+      </div>
+    </div>
+
+    <!-- Tab 2: Today's Queues -->
+    <div class="tab-panel" id="tab-queues">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:22px;">
+        <div class="card">
+          <div class="card-body">
+            <h3 style="margin-bottom:14px;">Today's Expected Arrivals</h3>
+            <div id="arrivals-queue"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-body">
+            <h3 style="margin-bottom:14px;">Due Check-Outs</h3>
+            <div id="departures-queue"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:22px;">
+        <div class="card-body">
+          <h3 style="margin-bottom:14px;">Currently In-House Guests</h3>
+          <div id="inhouse-queue"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 3: All Reservations -->
+    <div class="tab-panel" id="tab-reservations">
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+        <input type="text" id="sr-search" class="form-control" placeholder="Search guest, code, room..." style="max-width:300px;" />
+        <select id="sr-status" class="form-control" style="width:auto;">
+          <option value="all">All Statuses</option>
+          <option value="confirmed">Confirmed</option>
+          <option value="checked_in">Checked In</option>
+          <option value="checked_out">Checked Out</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Guest</th>
+              <th>Room</th>
+              <th>Dates</th>
+              <th>Total</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="staff-reservations-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab 4: SNS Log -->
+    <div class="tab-panel" id="tab-staff-notifs">
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Event</th>
+              <th>Recipient</th>
+              <th>Subject</th>
+              <th>Status / Mode</th>
+              <th>Timestamp</th>
+            </tr>
+          </thead>
+          <tbody id="staff-notifs-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Walk-In Booking Modal -->
+<div class="modal-backdrop" id="walkin-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Create Walk-In Reservation</h3>
+      <button class="modal-close" type="button" data-close-modal="walkin-modal">&times;</button>
+    </div>
+    <form id="walkin-form">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group full">
+            <label for="wi-room">Select Suite</label>
+            <select id="wi-room" class="form-control" required></select>
+          </div>
+          <div class="form-group">
+            <label for="wi-checkin">Check-In</label>
+            <input type="date" id="wi-checkin" class="form-control" value="{{ today_date }}" min="{{ today_date }}" required />
+          </div>
+          <div class="form-group">
+            <label for="wi-checkout">Check-Out</label>
+            <input type="date" id="wi-checkout" class="form-control" value="{{ tomorrow_date }}" min="{{ tomorrow_date }}" required />
+          </div>
+          <div class="form-group">
+            <label for="wi-name">Guest Full Name</label>
+            <input type="text" id="wi-name" class="form-control" required />
+          </div>
+          <div class="form-group">
+            <label for="wi-guests">Guests Count</label>
+            <input type="number" id="wi-guests" class="form-control" value="2" min="1" max="6" required />
+          </div>
+          <div class="form-group">
+            <label for="wi-email">Guest Email</label>
+            <input type="email" id="wi-email" class="form-control" required />
+          </div>
+          <div class="form-group">
+            <label for="wi-phone">Guest Phone</label>
+            <input type="tel" id="wi-phone" class="form-control" required />
+          </div>
+          <div class="form-group full">
+            <label for="wi-notes">Front Desk Notes / Requests</label>
+            <textarea id="wi-notes" class="form-control" placeholder="ID verified, early arrival..."></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-close-modal="walkin-modal">Cancel</button>
+        <button type="submit" class="btn btn-gold">Confirm Walk-In</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Staff SNS Broadcast Modal -->
+<div class="modal-backdrop" id="staff-alert-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Dispatch SNS Operational Alert</h3>
+      <button class="modal-close" type="button" data-close-modal="staff-alert-modal">&times;</button>
+    </div>
+    <form id="staff-alert-form">
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="sa-recipient">Recipient / Group Email</label>
+          <input type="email" id="sa-recipient" class="form-control" value="staff@blissfulabodes.com" required />
+        </div>
+        <div class="form-group">
+          <label for="sa-subject">Subject</label>
+          <input type="text" id="sa-subject" class="form-control" placeholder="e.g., VIP Arrival Preparation — Room 402" required />
+        </div>
+        <div class="form-group">
+          <label for="sa-message">Message</label>
+          <textarea id="sa-message" class="form-control" required placeholder="Housekeeping and welcome amenities required by 15:00..."></textarea>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-close-modal="staff-alert-modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Send Notification</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const { api, escapeHtml, formatMoney, formatDateTime, statusBadge, toast, openModal, closeModal } = window.Blissful;
+  let roomMatrixCache = [];
+
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById(btn.dataset.tab).classList.add("active");
+    });
+  });
+
+  async function loadOverview() {
+    const data = await api("/api/staff/overview");
+    const c = data.counts;
+    document.getElementById("sk-occ").textContent = `${data.occupancy_rate}%`;
+    document.getElementById("sk-total").textContent = c.total;
+    document.getElementById("sk-avail").textContent = c.available;
+    document.getElementById("sk-occupied").textContent = c.occupied + (c.reserved || 0);
+    document.getElementById("sk-hk").textContent = c.housekeeping;
+    document.getElementById("sk-maint").textContent = c.maintenance;
+
+    roomMatrixCache = data.room_matrix || [];
+    const grid = document.getElementById("room-matrix-grid");
+    grid.innerHTML = roomMatrixCache.map((r) => `
+      <div class="matrix-tile status-border-${escapeHtml(r.effective_status)}">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="matrix-room-num">${escapeHtml(r.room_number)}</span>
+          ${statusBadge(r.effective_status)}
+        </div>
+        <div style="font-size:0.86rem;font-weight:600;color:var(--emerald-950);">${escapeHtml(r.name)}</div>
+        <div style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(r.room_type)} &bull; Floor ${escapeHtml(r.floor)} &bull; ${formatMoney(r.price_per_night)}/n</div>
+        ${r.current_guest ? `<div style="font-size:0.78rem;background:var(--bg-tinted);padding:6px 8px;border-radius:6px;border:1px solid var(--border);"><strong>${escapeHtml(r.current_guest)}</strong><br/><span style="color:var(--text-muted);">${escapeHtml(r.current_confirmation)} &bull; out ${escapeHtml(r.current_checkout)}</span></div>` : `<div style="font-size:0.76rem;color:var(--text-muted);">No guest currently assigned</div>`}
+        <select class="form-control" style="padding:6px 8px;font-size:0.8rem;margin-top:auto;" onchange="changeRoomStatus('${escapeHtml(r.room_id)}', this.value)">
+          ${["available","occupied","housekeeping","maintenance"].map((st) => `<option value="${st}" ${r.operational_status === st ? "selected" : ""}>Set: ${st.charAt(0).toUpperCase() + st.slice(1)}</option>`).join("")}
+        </select>
+      </div>`).join("");
+
+    // Queues
+    renderQueue("arrivals-queue", data.arrivals_today, "check_in", "Check In", "No pending arrivals for today.");
+    renderQueue("departures-queue", data.departures_today, "checked_out", "Check Out", "No check-outs due today.");
+    renderQueue("inhouse-queue", data.in_house, "checked_out", "Check Out", "No guests currently checked in.");
+  }
+
+  function renderQueue(containerId, items, nextStatus, btnLabel, emptyMsg) {
+    const el = document.getElementById(containerId);
+    if (!items || !items.length) {
+      el.innerHTML = `<div style="font-size:0.86rem;color:var(--text-muted);padding:10px 0;">${emptyMsg}</div>`;
+      return;
+    }
+    el.innerHTML = items.map((b) => `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);">
+        <div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <strong>${escapeHtml(b.guest_name)}</strong>
+            <span class="code-pill">${escapeHtml(b.confirmation_code)}</span>
+          </div>
+          <div style="font-size:0.8rem;color:var(--text-muted);">Room ${escapeHtml(b.room_number)} (${escapeHtml(b.room_name)}) &bull; ${escapeHtml(b.check_in)} &rarr; ${escapeHtml(b.check_out)}</div>
+        </div>
+        <button class="btn btn-primary btn-sm" onclick="updateBookingStatus('${escapeHtml(b.booking_id)}', '${nextStatus === 'check_in' ? 'checked_in' : nextStatus}')">${btnLabel}</button>
+      </div>`).join("");
+  }
+
+  async function loadReservations() {
+    const q = document.getElementById("sr-search").value.trim();
+    const st = document.getElementById("sr-status").value;
+    const params = new URLSearchParams();
+    if (q) params.set("search", q);
+    if (st && st !== "all") params.set("status", st);
+    const data = await api(`/api/bookings?${params.toString()}`);
+    const body = document.getElementById("staff-reservations-body");
+    if (!data.bookings.length) {
+      body.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);">No matching reservations.</td></tr>`;
+      return;
+    }
+    body.innerHTML = data.bookings.map((b) => `
+      <tr>
+        <td><span class="code-pill">${escapeHtml(b.confirmation_code)}</span></td>
+        <td><strong>${escapeHtml(b.guest_name)}</strong><br/><span style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(b.guest_email)}</span></td>
+        <td>Room ${escapeHtml(b.room_number)}<br/><span style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(b.room_type)}</span></td>
+        <td class="tabular">${escapeHtml(b.check_in)} &rarr; ${escapeHtml(b.check_out)}</td>
+        <td class="tabular"><strong>${formatMoney(b.total_amount)}</strong></td>
+        <td>${statusBadge(b.status)} ${statusBadge(b.payment_status)}</td>
+        <td>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${b.status === "confirmed" ? `<button class="btn btn-primary btn-sm" onclick="updateBookingStatus('${escapeHtml(b.booking_id)}','checked_in')">Check In</button>` : ""}
+            ${b.status === "checked_in" ? `<button class="btn btn-gold btn-sm" onclick="updateBookingStatus('${escapeHtml(b.booking_id)}','checked_out')">Check Out</button>` : ""}
+            ${(b.status === "confirmed" || b.status === "checked_in") ? `<button class="btn btn-danger btn-sm" onclick="updateBookingStatus('${escapeHtml(b.booking_id)}','cancelled')">Cancel</button>` : ""}
+          </div>
+        </td>
+      </tr>`).join("");
+  }
+
+  async function loadStaffNotifs() {
+    const data = await api("/api/notifications?limit=40");
+    document.getElementById("staff-notifs-body").innerHTML = data.notifications.map((n) => `
+      <tr>
+        <td><span class="code-pill">${escapeHtml(n.event_type)}</span></td>
+        <td>${escapeHtml(n.recipient_email)}</td>
+        <td><strong>${escapeHtml(n.subject)}</strong></td>
+        <td>${statusBadge(n.status)} <span style="font-size:0.74rem;color:var(--text-muted);">${escapeHtml(n.delivery_mode)}</span></td>
+        <td class="tabular" style="font-size:0.78rem;color:var(--text-muted);">${formatDateTime(n.created_at)}</td>
+      </tr>`).join("");
+  }
+
+  window.changeRoomStatus = async function (roomId, status) {
+    try {
+      const res = await api(`/api/rooms/${encodeURIComponent(roomId)}/status`, {
+        method: "PATCH",
+        body: { operational_status: status },
+      });
+      toast(res.message, "success");
+      refreshStaffPortal();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  };
+
+  window.updateBookingStatus = async function (bookingId, status) {
+    try {
+      const res = await api(`/api/bookings/${encodeURIComponent(bookingId)}/status`, {
+        method: "PATCH",
+        body: { status },
+      });
+      toast(res.message, "success");
+      refreshStaffPortal();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  };
+
+  window.openWalkInModal = function () {
+    const sel = document.getElementById("wi-room");
+    sel.innerHTML = roomMatrixCache.map((r) =>
+      `<option value="${escapeHtml(r.room_id)}">Room ${escapeHtml(r.room_number)} — ${escapeHtml(r.name)} (${formatMoney(r.price_per_night)}/n · ${escapeHtml(r.effective_status)})</option>`
+    ).join("");
+    openModal("walkin-modal");
+  };
+
+  window.openStaffAlertModal = () => openModal("staff-alert-modal");
+
+  document.getElementById("walkin-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api("/api/bookings", {
+        method: "POST",
+        body: {
+          room_id: document.getElementById("wi-room").value,
+          check_in: document.getElementById("wi-checkin").value,
+          check_out: document.getElementById("wi-checkout").value,
+          guests_count: Number(document.getElementById("wi-guests").value),
+          guest_name: document.getElementById("wi-name").value.trim(),
+          guest_email: document.getElementById("wi-email").value.trim(),
+          guest_phone: document.getElementById("wi-phone").value.trim(),
+          special_requests: document.getElementById("wi-notes").value.trim(),
+          booking_source: "walk_in",
+        },
+      });
+      toast(res.message, "success");
+      closeModal("walkin-modal");
+      e.target.reset();
+      refreshStaffPortal();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  document.getElementById("staff-alert-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api("/api/notifications/broadcast", {
+        method: "POST",
+        body: {
+          recipient_email: document.getElementById("sa-recipient").value.trim(),
+          subject: document.getElementById("sa-subject").value.trim(),
+          message: document.getElementById("sa-message").value.trim(),
+        },
+      });
+      toast(res.message, "success");
+      closeModal("staff-alert-modal");
+      e.target.reset();
+      loadStaffNotifs();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  document.getElementById("sr-search").addEventListener("input", () => {
+    clearTimeout(window._srT);
+    window._srT = setTimeout(loadReservations, 220);
+  });
+  document.getElementById("sr-status").addEventListener("change", loadReservations);
+
+  window.refreshStaffPortal = async function () {
+    await Promise.all([loadOverview(), loadReservations(), loadStaffNotifs()]);
+  };
+
+  refreshStaffPortal();
+</script>
+{% endblock %}

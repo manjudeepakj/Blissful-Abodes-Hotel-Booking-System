@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+{% block title %}Suites & Rooms — Blissful Abodes{% endblock %}
+
+{% block content %}
+<section class="page-header">
+  <div class="container page-header-row">
+    <div>
+      <div class="eyebrow">Live Availability Catalog</div>
+      <h1>Suites, Rooms & Garden Villas</h1>
+      <p>Filter by dates, occupancy, suite category, or amenities. Availability updates instantaneously from our reservation engine.</p>
+    </div>
+    <div id="results-count-pill" class="pill-glass" style="font-size:0.85rem;padding:8px 16px;">Loading rooms...</div>
+  </div>
+</section>
+
+<section class="section" style="padding-top:34px;">
+  <div class="container">
+    <!-- Filter Toolbar -->
+    <form class="filter-bar" id="room-filter-form">
+      <div class="dock-field">
+        <label for="f-checkin">Check-In</label>
+        <input type="date" id="f-checkin" min="{{ today_date }}" />
+      </div>
+      <div class="dock-field">
+        <label for="f-checkout">Check-Out</label>
+        <input type="date" id="f-checkout" min="{{ tomorrow_date }}" />
+      </div>
+      <div class="dock-field">
+        <label for="f-type">Category</label>
+        <select id="f-type">
+          <option value="all">All Categories</option>
+          {% for rt in room_types %}
+            <option value="{{ rt }}">{{ rt }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="dock-field">
+        <label for="f-guests">Guests</label>
+        <select id="f-guests">
+          <option value="">Any</option>
+          <option value="1">1+</option>
+          <option value="2">2+</option>
+          <option value="3">3+</option>
+          <option value="4">4+</option>
+          <option value="5">5+</option>
+        </select>
+      </div>
+      <div class="dock-field">
+        <label for="f-sort">Sort By</label>
+        <select id="f-sort">
+          <option value="recommended">Recommended</option>
+          <option value="price_asc">Price: Low to High</option>
+          <option value="price_desc">Price: High to Low</option>
+          <option value="rating">Top Rated</option>
+          <option value="capacity">Largest Capacity</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button type="submit" class="btn btn-primary" style="flex:1;">Filter</button>
+        <button type="button" class="btn btn-outline" id="f-reset" title="Reset filters">Reset</button>
+      </div>
+
+      <div style="grid-column:1 / -1;display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding-top:8px;border-top:1px solid var(--border);">
+        <div style="flex:1;min-width:200px;">
+          <input type="text" id="f-search" class="form-control" placeholder="Search by room name, number, or keyword..." style="padding:8px 12px;font-size:0.86rem;" />
+        </div>
+        <select id="f-amenity" class="form-control" style="width:auto;min-width:190px;padding:8px 12px;font-size:0.86rem;">
+          <option value="all">All Amenities</option>
+          {% for am in amenities_list %}
+            <option value="{{ am }}">{{ am }}</option>
+          {% endfor %}
+        </select>
+        <label style="display:inline-flex;align-items:center;gap:8px;font-size:0.85rem;font-weight:600;cursor:pointer;">
+          <input type="checkbox" id="f-avail-only" />
+          Show available only
+        </label>
+      </div>
+    </form>
+
+    <div id="rooms-error" class="alert alert-error" style="display:none;"></div>
+    <div id="rooms-grid" class="rooms-grid"></div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const { api, escapeHtml, formatMoney, statusBadge } = window.Blissful;
+
+  function hydrateFiltersFromURL() {
+    const p = new URLSearchParams(window.location.search);
+    if (p.get("check_in")) document.getElementById("f-checkin").value = p.get("check_in");
+    if (p.get("check_out")) document.getElementById("f-checkout").value = p.get("check_out");
+    if (p.get("room_type")) document.getElementById("f-type").value = p.get("room_type");
+    if (p.get("guests")) document.getElementById("f-guests").value = p.get("guests");
+    if (p.get("available_only") === "true") document.getElementById("f-avail-only").checked = true;
+    if (p.get("search")) document.getElementById("f-search").value = p.get("search");
+  }
+
+  async function loadRooms() {
+    const grid = document.getElementById("rooms-grid");
+    const errBox = document.getElementById("rooms-error");
+    const pill = document.getElementById("results-count-pill");
+    errBox.style.display = "none";
+
+    const params = new URLSearchParams();
+    const ci = document.getElementById("f-checkin").value;
+    const co = document.getElementById("f-checkout").value;
+    const rt = document.getElementById("f-type").value;
+    const gu = document.getElementById("f-guests").value;
+    const sort = document.getElementById("f-sort").value;
+    const search = document.getElementById("f-search").value.trim();
+    const amenity = document.getElementById("f-amenity").value;
+    const availOnly = document.getElementById("f-avail-only").checked;
+
+    if (ci && co) {
+      if (co <= ci) {
+        errBox.textContent = "Check-out date must be after check-in date.";
+        errBox.style.display = "block";
+        return;
+      }
+      params.set("check_in", ci);
+      params.set("check_out", co);
+    }
+    if (rt && rt !== "all") params.set("room_type", rt);
+    if (gu) params.set("guests", gu);
+    if (sort) params.set("sort", sort);
+    if (search) params.set("search", search);
+    if (amenity && amenity !== "all") params.set("amenity", amenity);
+    if (availOnly) params.set("available_only", "true");
+
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><span class="spinner" style="border-top-color:var(--emerald-900);margin-right:8px;"></span>Checking real-time room availability...</div>`;
+
+    try {
+      const data = await api(`/api/rooms?${params.toString()}`);
+      pill.textContent = `${data.count} Suite${data.count === 1 ? "" : "s"} Found`;
+
+      if (!data.rooms.length) {
+        grid.innerHTML = `
+          <div class="empty-state" style="grid-column:1/-1;">
+            <h3>No Matching Suites Found</h3>
+            <p>Try adjusting your date range, guest count, or amenity filter to explore more rooms.</p>
+          </div>`;
+        return;
+      }
+
+      const detailQuery = (ci && co) ? `?check_in=${encodeURIComponent(ci)}&check_out=${encodeURIComponent(co)}&guests=${encodeURIComponent(gu || 2)}` : "";
+
+      grid.innerHTML = data.rooms.map((room) => {
+        const badgeHtml = (ci && co)
+          ? (room.available_for_dates
+              ? `<span class="status-badge status-available">Available</span>`
+              : `<span class="status-badge status-maintenance">Unavailable</span>`)
+          : statusBadge(room.effective_status);
+
+        const chips = (room.amenities || []).slice(0, 3).map((a) => `<span class="chip">${escapeHtml(a)}</span>`).join("");
+        const estimateHtml = room.stay_estimate
+          ? `<div style="font-size:0.75rem;color:var(--text-muted);margin-top:3px;">${formatMoney(room.stay_estimate.total_amount)} total (${room.stay_estimate.nights}n incl. tax)</div>`
+          : "";
+
+        return `
+          <article class="card room-card">
+            <div class="room-media">
+              <img src="${escapeHtml(room.image_url)}" alt="${escapeHtml(room.name)}" loading="lazy" />
+              <div class="room-badges">
+                <span class="pill-glass">Room ${escapeHtml(room.room_number)} &bull; Floor ${escapeHtml(room.floor)}</span>
+                ${badgeHtml}
+              </div>
+            </div>
+            <div class="room-content">
+              <div class="room-meta-top">
+                <span>${escapeHtml(room.room_type)}</span>
+                <span class="tabular">&#9733; ${Number(room.rating || 4.8).toFixed(1)}</span>
+              </div>
+              <h3 class="room-title">${escapeHtml(room.name)}</h3>
+              <p class="room-desc">${escapeHtml(room.description)}</p>
+              <div class="room-specs">
+                <span>${escapeHtml(room.bed_type)}</span>
+                <span>&bull;</span>
+                <span>Up to ${escapeHtml(room.max_guests)} guests</span>
+                <span>&bull;</span>
+                <span>${escapeHtml(room.size_sqft)} sq ft</span>
+              </div>
+              <div class="chip-list">${chips}</div>
+              ${!room.available_for_dates && ci && co ? `<div style="font-size:0.78rem;color:var(--danger-fg);margin-bottom:10px;">${escapeHtml(room.availability_note)}</div>` : ""}
+              <div class="room-footer">
+                <div>
+                  <div class="room-price tabular">${formatMoney(room.price_per_night)} <span>/ night</span></div>
+                  ${estimateHtml}
+                </div>
+                <a href="/rooms/${encodeURIComponent(room.room_id)}${detailQuery}" class="btn ${room.available_for_dates || !(ci && co) ? "btn-primary" : "btn-outline"} btn-sm">
+                  ${room.available_for_dates || !(ci && co) ? "View & Book" : "Details"}
+                </a>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join("");
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.style.display = "block";
+      grid.innerHTML = "";
+    }
+  }
+
+  document.getElementById("room-filter-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    loadRooms();
+  });
+  ["f-type", "f-guests", "f-sort", "f-amenity", "f-avail-only"].forEach((id) => {
+    document.getElementById(id).addEventListener("change", loadRooms);
+  });
+  document.getElementById("f-reset").addEventListener("click", () => {
+    document.getElementById("room-filter-form").reset();
+    document.getElementById("f-search").value = "";
+    document.getElementById("f-amenity").value = "all";
+    document.getElementById("f-avail-only").checked = false;
+    window.history.replaceState({}, "", "/rooms");
+    loadRooms();
+  });
+
+  hydrateFiltersFromURL();
+  loadRooms();
+</script>
+{% endblock %}

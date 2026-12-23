@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} — {{ title }} | Blissful Abodes{% endblock %}
+
+{% block content %}
+<section class="section">
+  <div class="container" style="max-width:620px;text-align:center;padding:48px 0;">
+    <div style="font-family:var(--font-serif);font-size:5rem;font-weight:700;color:var(--gold-500);line-height:1;">{{ code }}</div>
+    <h1 style="font-size:2rem;margin:12px 0;">{{ title }}</h1>
+    <p style="color:var(--text-muted);margin-bottom:28px;">{{ message }}</p>
+    <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
+      <a href="{{ url_for('index') }}" class="btn btn-primary">Return Home</a>
+      <a href="{{ url_for('rooms_page') }}" class="btn btn-outline">Browse Suites</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

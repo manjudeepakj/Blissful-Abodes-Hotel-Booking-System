@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Sign In — Blissful Abodes{% endblock %}
+
+{% block content %}
+<section class="auth-wrap">
+  <div class="auth-visual">
+    <img src="{{ url_for('static', filename='images/room-executive.jpg') }}" alt="Blissful Abodes Executive Suite" />
+    <div class="auth-visual-inner">
+      <div class="eyebrow">Welcome Back</div>
+      <h2>Sanctuary Access for Guests, Staff & Administrators</h2>
+      <p style="color:rgba(255,255,255,0.82);margin-bottom:0;">
+        Role-based permissions are enforced server-side against Amazon DynamoDB, ensuring seamless yet secure hospitality operations.
+      </p>
+    </div>
+  </div>
+
+  <div class="auth-form-side">
+    <div class="auth-card">
+      <div class="eyebrow" style="margin-bottom:8px;">Blissful Abodes Portal</div>
+      <h1 style="font-size:1.95rem;margin-bottom:6px;">Sign In</h1>
+      <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:22px;">Enter your credentials to manage stays, occupancy, or hotel administration.</p>
+
+      <div id="login-error" class="alert alert-error" style="display:none;"></div>
+
+      <form id="login-form">
+        <div class="form-group">
+          <label for="login-email">Email Address</label>
+          <input type="email" id="login-email" class="form-control" placeholder="you@blissfulabodes.com" required autocomplete="email" />
+        </div>
+        <div class="form-group">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" class="form-control" placeholder="••••••••" required autocomplete="current-password" />
+        </div>
+        <button type="submit" id="login-submit" class="btn btn-primary btn-lg btn-block" style="margin-top:6px;">Sign In</button>
+      </form>
+
+      <p style="text-align:center;font-size:0.86rem;color:var(--text-muted);margin-top:18px;margin-bottom:0;">
+        New to Blissful Abodes? <a href="{{ url_for('register_page') }}" style="color:var(--emerald-900);font-weight:700;text-decoration:underline;">Create a guest account</a>
+      </p>
+
+      {% if app_mode == 'local' %}
+      <div class="demo-accounts">
+        <div class="demo-accounts-title">Local Demo Quick-Fill (One Click)</div>
+        <div class="demo-btn-grid">
+          <button type="button" class="demo-fill-btn" data-email="guest@blissfulabodes.com" data-pass="Guest@123">
+            Guest<br /><span style="font-weight:400;color:var(--text-muted);">Aarav Patel</span>
+          </button>
+          <button type="button" class="demo-fill-btn" data-email="staff@blissfulabodes.com" data-pass="Staff@123">
+            Staff Desk<br /><span style="font-weight:400;color:var(--text-muted);">Vikram Nair</span>
+          </button>
+          <button type="button" class="demo-fill-btn" data-email="admin@blissfulabodes.com" data-pass="Admin@123">
+            Admin<br /><span style="font-weight:400;color:var(--text-muted);">Ananya S.</span>
+          </button>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const { api, toast } = window.Blissful;
+  const nextUrl = {{ next_url|tojson }};
+
+  document.querySelectorAll(".demo-fill-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById("login-email").value = btn.dataset.email;
+      document.getElementById("login-password").value = btn.dataset.pass;
+      toast("Demo credentials filled — click Sign In.", "info", 2500);
+    });
+  });
+
+  document.getElementById("login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const errBox = document.getElementById("login-error");
+    const submitBtn = document.getElementById("login-submit");
+    errBox.style.display = "none";
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = `<span class="spinner"></span> Signing in...`;
+
+    try {
+      const res = await api("/api/auth/login", {
+        method: "POST",
+        body: {
+          email: document.getElementById("login-email").value.trim(),
+          password: document.getElementById("login-password").value,
+        },
+      });
+      toast(`Welcome back, ${res.user.full_name}!`, "success");
+      if (nextUrl && nextUrl.startsWith("/")) {
+        window.location.href = nextUrl;
+      } else if (res.user.role === "admin") {
+        window.location.href = "/admin";
+      } else if (res.user.role === "staff") {
+        window.location.href = "/staff";
+      } else {
+        window.location.href = "/bookings";
+      }
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.style.display = "block";
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Sign In";
+    }
+  });
+</script>
+{% endblock %}

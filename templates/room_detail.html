@@ -1,0 +1,301 @@
+{% extends "base.html" %}
+{% block title %}{{ room.name }} — Blissful Abodes{% endblock %}
+
+{% block content %}
+<section class="section" style="padding-top:34px;">
+  <div class="container">
+    <div style="margin-bottom:20px;font-size:0.86rem;color:var(--text-muted);">
+      <a href="{{ url_for('index') }}">Home</a> &nbsp;/&nbsp;
+      <a href="{{ url_for('rooms_page') }}">Suites & Rooms</a> &nbsp;/&nbsp;
+      <strong style="color:var(--emerald-950);">{{ room.name }}</strong>
+    </div>
+
+    <div class="detail-layout">
+      <!-- Left Column: Suite Showcase -->
+      <div>
+        <img src="{{ room.image_url }}" alt="{{ room.name }}" class="detail-hero-img" />
+
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:24px;">
+          <div>
+            <div class="eyebrow" style="margin-bottom:6px;">{{ room.room_type }} &bull; Room {{ room.room_number }} &bull; Floor {{ room.floor }}</div>
+            <h1 style="font-size:clamp(1.85rem,3vw,2.6rem);margin-bottom:6px;">{{ room.name }}</h1>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span class="pill-glass" style="background:var(--emerald-900);">&#9733; {{ "%.1f"|format(room.rating) }}</span>
+            <span class="status-badge status-{{ room.operational_status }}" id="room-live-status">{{ room.operational_status|title }}</span>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:18px;flex-wrap:wrap;padding:16px 0;margin:16px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);font-size:0.9rem;color:var(--text-soft);">
+          <span><strong>Bed:</strong> {{ room.bed_type }}</span>
+          <span><strong>Max Occupancy:</strong> {{ room.max_guests }} Guests</span>
+          <span><strong>Floor Area:</strong> {{ room.size_sqft }} sq ft</span>
+          <span><strong>Floor:</strong> Level {{ room.floor }}</span>
+        </div>
+
+        <h3 style="font-size:1.3rem;margin-bottom:10px;">About This Sanctuary</h3>
+        <p style="color:var(--text-soft);line-height:1.75;margin-bottom:28px;">{{ room.description }}</p>
+
+        <h3 style="font-size:1.3rem;margin-bottom:12px;">Included Amenities</h3>
+        <div class="amenities-grid" style="margin-bottom:30px;">
+          {% for am in room.amenities %}
+            <div class="amenity-tile"><span class="amenity-dot">&#10003;</span> {{ am }}</div>
+          {% endfor %}
+        </div>
+
+        <!-- Upcoming Reserved Dates -->
+        <div class="card">
+          <div class="card-body">
+            <h3 style="font-size:1.2rem;margin-bottom:8px;">Upcoming Reserved Dates</h3>
+            <p style="font-size:0.84rem;color:var(--text-muted);margin-bottom:12px;">
+              To prevent overbooking, the dates below are already reserved and unavailable for new check-ins.
+            </p>
+            <div id="blocked-dates-list" style="display:flex;flex-wrap:wrap;gap:8px;">
+              <span style="font-size:0.85rem;color:var(--text-muted);">Loading live calendar...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Booking Panel -->
+      <aside class="booking-panel">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:18px;">
+          <div>
+            <span class="room-price tabular" style="font-size:1.8rem;">{{ currency_symbol }}{{ "{:,.0f}".format(room.price_per_night) }}</span>
+            <span style="color:var(--text-muted);font-size:0.86rem;"> / night</span>
+          </div>
+          <span style="font-size:0.78rem;color:var(--gold-600);font-weight:700;">+ {{ tax_rate_percent }}% GST</span>
+        </div>
+
+        <form id="booking-form">
+          <div class="form-grid" style="gap:10px;">
+            <div class="form-group">
+              <label for="b-checkin">Check-In</label>
+              <input type="date" id="b-checkin" class="form-control" min="{{ today_date }}" value="{{ today_date }}" required />
+            </div>
+            <div class="form-group">
+              <label for="b-checkout">Check-Out</label>
+              <input type="date" id="b-checkout" class="form-control" min="{{ tomorrow_date }}" value="{{ default_checkout_date }}" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="b-guests">Guests (Max {{ room.max_guests }})</label>
+            <select id="b-guests" class="form-control">
+              {% for g in range(1, room.max_guests + 1) %}
+                <option value="{{ g }}" {% if g == 2 or (room.max_guests == 1 and g == 1) %}selected{% endif %}>{{ g }} Guest{{ 's' if g > 1 else '' }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div id="availability-banner" class="alert alert-info" style="font-size:0.84rem;">Checking availability...</div>
+
+          <div class="price-breakdown" id="price-breakdown">
+            <div class="price-row"><span id="pb-nights-label">Room rate</span><span id="pb-base" class="tabular">—</span></div>
+            <div class="price-row"><span>Taxes & GST ({{ tax_rate_percent }}%)</span><span id="pb-taxes" class="tabular">—</span></div>
+            <div class="price-row total"><span>Total Payable</span><span id="pb-total" class="tabular">—</span></div>
+          </div>
+
+          {% if current_user %}
+            <div class="form-group">
+              <label for="b-guest-name">Primary Guest Name</label>
+              <input type="text" id="b-guest-name" class="form-control" value="{{ current_user.full_name }}" required />
+            </div>
+            <div class="form-group">
+              <label for="b-guest-email">Confirmation Email (SNS Alert)</label>
+              <input type="email" id="b-guest-email" class="form-control" value="{{ current_user.email }}" required />
+            </div>
+            <div class="form-group">
+              <label for="b-guest-phone">Contact Phone</label>
+              <input type="tel" id="b-guest-phone" class="form-control" value="{{ current_user.phone }}" required />
+            </div>
+            <div class="form-group">
+              <label for="b-requests">Special Requests (Optional)</label>
+              <textarea id="b-requests" class="form-control" placeholder="Early check-in, dietary notes, airport pickup..."></textarea>
+            </div>
+            {% if current_user.role in ('staff', 'admin') %}
+              <div class="form-group">
+                <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;">
+                  <input type="checkbox" id="b-walkin" />
+                  Record as Front Desk Walk-In Booking
+                </label>
+              </div>
+            {% endif %}
+            <button type="submit" id="b-submit" class="btn btn-gold btn-lg btn-block">Confirm Reservation</button>
+          {% else %}
+            <a href="{{ url_for('login_page', next=request.path) }}" class="btn btn-gold btn-lg btn-block">Sign In to Complete Booking</a>
+            <p style="text-align:center;font-size:0.8rem;color:var(--text-muted);margin-top:10px;margin-bottom:0;">
+              New guest? <a href="{{ url_for('register_page') }}" style="color:var(--emerald-900);font-weight:700;text-decoration:underline;">Create an account</a> in 30 seconds.
+            </p>
+          {% endif %}
+        </form>
+
+        <div id="booking-result" style="margin-top:16px;display:none;"></div>
+
+        <p style="font-size:0.76rem;color:var(--text-muted);margin-top:16px;margin-bottom:0;text-align:center;">
+          Free cancellation up to 24 hours prior to check-in &bull; Instant SNS confirmation dispatched.
+        </p>
+      </aside>
+    </div>
+
+    {% if similar_rooms %}
+      <section style="margin-top:68px;">
+        <h2 style="font-size:1.75rem;margin-bottom:22px;">Explore Other Sanctuaries</h2>
+        <div class="rooms-grid">
+          {% for sr in similar_rooms %}
+            <article class="card room-card">
+              <div class="room-media">
+                <img src="{{ sr.image_url }}" alt="{{ sr.name }}" loading="lazy" />
+                <div class="room-badges"><span class="pill-glass">Room {{ sr.room_number }}</span></div>
+              </div>
+              <div class="room-content">
+                <div class="room-meta-top"><span>{{ sr.room_type }}</span><span>&#9733; {{ "%.1f"|format(sr.rating) }}</span></div>
+                <h3 class="room-title">{{ sr.name }}</h3>
+                <div class="room-footer">
+                  <div class="room-price tabular">{{ currency_symbol }}{{ "{:,.0f}".format(sr.price_per_night) }} <span>/ night</span></div>
+                  <a href="{{ url_for('room_detail_page', room_id=sr.room_id) }}" class="btn btn-outline btn-sm">View Suite</a>
+                </div>
+              </div>
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const ROOM_ID = {{ room.room_id|tojson }};
+  const { api, escapeHtml, formatMoney, toast } = window.Blissful;
+
+  const ciEl = document.getElementById("b-checkin");
+  const coEl = document.getElementById("b-checkout");
+  const guestsEl = document.getElementById("b-guests");
+  const availBanner = document.getElementById("availability-banner");
+  const submitBtn = document.getElementById("b-submit");
+
+  // Pre-fill from query params if coming from search bar
+  const qp = new URLSearchParams(window.location.search);
+  if (qp.get("check_in")) ciEl.value = qp.get("check_in");
+  if (qp.get("check_out")) coEl.value = qp.get("check_out");
+  if (qp.get("guests")) {
+    const opt = [...guestsEl.options].find((o) => o.value === qp.get("guests"));
+    if (opt) guestsEl.value = opt.value;
+  }
+
+  async function loadBlockedRanges() {
+    const box = document.getElementById("blocked-dates-list");
+    try {
+      const data = await api(`/api/rooms/${encodeURIComponent(ROOM_ID)}`);
+      const ranges = data.room.blocked_ranges || [];
+      if (!ranges.length) {
+        box.innerHTML = `<span class="status-badge status-available">Wide open — no upcoming conflicts!</span>`;
+        return;
+      }
+      box.innerHTML = ranges.map((r) =>
+        `<span class="status-badge status-reserved tabular">${escapeHtml(r.check_in)} &rarr; ${escapeHtml(r.check_out)} (${escapeHtml(r.status.replace("_"," "))})</span>`
+      ).join("");
+    } catch {
+      box.innerHTML = `<span style="font-size:0.84rem;color:var(--text-muted);">Calendar unavailable.</span>`;
+    }
+  }
+
+  async function refreshAvailability() {
+    const ci = ciEl.value;
+    const co = coEl.value;
+    if (!ci || !co || co <= ci) {
+      availBanner.className = "alert alert-warn";
+      availBanner.textContent = "Please select a check-out date after check-in.";
+      if (submitBtn) submitBtn.disabled = true;
+      return;
+    }
+    try {
+      const data = await api(`/api/rooms/${encodeURIComponent(ROOM_ID)}/availability?check_in=${encodeURIComponent(ci)}&check_out=${encodeURIComponent(co)}&guests=${encodeURIComponent(guestsEl.value)}`);
+      const p = data.pricing;
+      document.getElementById("pb-nights-label").textContent = `${formatMoney(p.price_per_night)} × ${p.nights} night${p.nights !== 1 ? "s" : ""}`;
+      document.getElementById("pb-base").textContent = formatMoney(p.base_amount);
+      document.getElementById("pb-taxes").textContent = formatMoney(p.taxes);
+      document.getElementById("pb-total").textContent = formatMoney(p.total_amount);
+
+      if (data.available) {
+        availBanner.className = "alert alert-success";
+        availBanner.textContent = "✓ Available for your selected dates!";
+        if (submitBtn) submitBtn.disabled = false;
+      } else {
+        availBanner.className = "alert alert-error";
+        availBanner.textContent = "✕ " + data.message;
+        if (submitBtn) submitBtn.disabled = true;
+      }
+    } catch (err) {
+      availBanner.className = "alert alert-error";
+      availBanner.textContent = err.message;
+      if (submitBtn) submitBtn.disabled = true;
+    }
+  }
+
+  ciEl.addEventListener("change", () => {
+    if (coEl.value <= ciEl.value) {
+      const next = new Date(ciEl.value + "T00:00:00");
+      next.setDate(next.getDate() + 1);
+      coEl.value = next.toISOString().split("T")[0];
+    }
+    refreshAvailability();
+  });
+  coEl.addEventListener("change", refreshAvailability);
+  guestsEl.addEventListener("change", refreshAvailability);
+
+  const form = document.getElementById("booking-form");
+  if (form && submitBtn) {
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = `<span class="spinner"></span> Confirming...`;
+      const resultBox = document.getElementById("booking-result");
+      resultBox.style.display = "none";
+
+      try {
+        const walkinEl = document.getElementById("b-walkin");
+        const payload = {
+          room_id: ROOM_ID,
+          check_in: ciEl.value,
+          check_out: coEl.value,
+          guests_count: Number(guestsEl.value),
+          guest_name: document.getElementById("b-guest-name").value.trim(),
+          guest_email: document.getElementById("b-guest-email").value.trim(),
+          guest_phone: document.getElementById("b-guest-phone").value.trim(),
+          special_requests: document.getElementById("b-requests").value.trim(),
+          booking_source: walkinEl && walkinEl.checked ? "walk_in" : "online",
+        };
+        const res = await api("/api/bookings", { method: "POST", body: payload });
+        toast(res.message, "success", 6000);
+        const b = res.booking;
+        const n = res.notification || {};
+        resultBox.style.display = "block";
+        resultBox.innerHTML = `
+          <div class="alert alert-success" style="margin-bottom:0;">
+            <strong>Reservation Confirmed!</strong><br/>
+            Confirmation Code: <span class="code-pill">${escapeHtml(b.confirmation_code)}</span><br/>
+            Total: <strong>${formatMoney(b.total_amount)}</strong><br/>
+            <span style="font-size:0.78rem;">Notification (${escapeHtml(n.delivery_mode || "simulated")}): ${escapeHtml(n.status || "sent")} &bull; ID: ${escapeHtml(n.sns_message_id || "—")}</span>
+            <div style="margin-top:10px;">
+              <a href="/bookings" class="btn btn-primary btn-sm">View My Bookings &rarr;</a>
+            </div>
+          </div>`;
+        await loadBlockedRanges();
+        await refreshAvailability();
+      } catch (err) {
+        toast(err.message, "error");
+        resultBox.style.display = "block";
+        resultBox.innerHTML = `<div class="alert alert-error" style="margin-bottom:0;">${escapeHtml(err.message)}</div>`;
+      } finally {
+        submitBtn.innerHTML = "Confirm Reservation";
+      }
+    });
+  }
+
+  loadBlockedRanges();
+  refreshAvailability();
+</script>
+{% endblock %}

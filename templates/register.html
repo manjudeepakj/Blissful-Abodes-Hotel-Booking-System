@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Create Account — Blissful Abodes{% endblock %}
+
+{% block content %}
+<section class="auth-wrap">
+  <div class="auth-visual">
+    <img src="{{ url_for('static', filename='images/room-villa.jpg') }}" alt="Blissful Abodes Family Garden Villa" />
+    <div class="auth-visual-inner">
+      <div class="eyebrow">Join Blissful Abodes</div>
+      <h2>Effortless Reservations & Instant Confirmations</h2>
+      <p style="color:rgba(255,255,255,0.82);margin-bottom:0;">
+        Create your guest profile to track upcoming stays, download receipts, and receive real-time SNS booking alerts.
+      </p>
+    </div>
+  </div>
+
+  <div class="auth-form-side">
+    <div class="auth-card">
+      <div class="eyebrow" style="margin-bottom:8px;">Guest Registration</div>
+      <h1 style="font-size:1.95rem;margin-bottom:6px;">Create Account</h1>
+      <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:22px;">New accounts receive Guest access. Staff & Admin roles are provisioned centrally by an Administrator.</p>
+
+      <div id="reg-error" class="alert alert-error" style="display:none;"></div>
+
+      <form id="register-form">
+        <div class="form-group">
+          <label for="reg-name">Full Name</label>
+          <input type="text" id="reg-name" class="form-control" placeholder="e.g., Rohan Mehta" required />
+        </div>
+        <div class="form-group">
+          <label for="reg-email">Email Address</label>
+          <input type="email" id="reg-email" class="form-control" placeholder="rohan@example.com" required />
+        </div>
+        <div class="form-group">
+          <label for="reg-phone">Phone Number</label>
+          <input type="tel" id="reg-phone" class="form-control" placeholder="+91 98765 43210" required />
+        </div>
+        <div class="form-group">
+          <label for="reg-password">Password (min 6 characters)</label>
+          <input type="password" id="reg-password" class="form-control" placeholder="Create a secure password" minlength="6" required />
+        </div>
+        <button type="submit" id="reg-submit" class="btn btn-gold btn-lg btn-block" style="margin-top:6px;">Create Guest Account</button>
+      </form>
+
+      <p style="text-align:center;font-size:0.86rem;color:var(--text-muted);margin-top:18px;margin-bottom:0;">
+        Already registered? <a href="{{ url_for('login_page') }}" style="color:var(--emerald-900);font-weight:700;text-decoration:underline;">Sign in here</a>
+      </p>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const { api, toast } = window.Blissful;
+
+  document.getElementById("register-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const errBox = document.getElementById("reg-error");
+    const submitBtn = document.getElementById("reg-submit");
+    errBox.style.display = "none";
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = `<span class="spinner"></span> Creating account...`;
+
+    try {
+      const res = await api("/api/auth/register", {
+        method: "POST",
+        body: {
+          full_name: document.getElementById("reg-name").value.trim(),
+          email: document.getElementById("reg-email").value.trim(),
+          phone: document.getElementById("reg-phone").value.trim(),
+          password: document.getElementById("reg-password").value,
+        },
+      });
+      toast("Account created! Welcome to Blissful Abodes.", "success");
+      window.location.href = "/rooms";
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.style.display = "block";
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Create Guest Account";
+    }
+  });
+</script>
+{% endblock %}
